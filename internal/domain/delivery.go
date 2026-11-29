@@ -45,6 +45,7 @@ type DeliveryJob struct {
 	EventType      string
 	Payload        json.RawMessage
 	TargetURL      string
+	SecretKey      string
 }
 
 type AttemptResult struct {

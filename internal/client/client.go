@@ -7,10 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egor-kardash/webhook-delivery-service/internal/domain"
+	"github.com/egor-kardash/webhook-delivery-service/internal/signature"
 )
 
 const (
@@ -57,6 +59,10 @@ func (c *Client) Send(ctx context.Context, job domain.DeliveryJob) (int, error) 
 		return 0, err
 	}
 
+	if job.SecretKey == "" {
+		return 0, fmt.Errorf("%w: empty signing secret", domain.ErrPermanentDelivery)
+	}
+
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
@@ -67,8 +73,13 @@ func (c *Client) Send(ctx context.Context, job domain.DeliveryJob) (int, error) 
 		return 0, fmt.Errorf("%w: create request: %w", domain.ErrPermanentDelivery, err)
 	}
 
+	timestamp := time.Now()
+
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", c.userAgent)
+	req.Header.Set("X-Event-ID", strconv.FormatInt(job.EventID, 10))
+	req.Header.Set("X-Delivery-ID", strconv.FormatInt(job.ID, 10))
+	req.Header.Set(signature.Header, signature.Sign(job.SecretKey, timestamp, job.Payload))
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

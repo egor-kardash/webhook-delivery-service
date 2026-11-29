@@ -105,6 +105,7 @@ func deliveryJob(id int64) *domain.DeliveryJob {
 		EventType: "user.created",
 		Payload:   []byte(`{}`),
 		TargetURL: "https://example.com",
+		SecretKey: "SRJHT7YRQUTAAHEZJQMSKGHCY4",
 	}
 }
 

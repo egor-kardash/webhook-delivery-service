@@ -85,7 +85,7 @@ func (s *DeliveryStore) ClaimOneDue(ctx context.Context) (*domain.DeliveryJob, e
 		)
 		SELECT c.id, c.event_id, c.subscription_id, c.attempts,
 			   e.event_type, e.payload,
-			   s.target_url
+			   s.target_url, s.secret_key
 		FROM claimed c
 		JOIN webhook.events e ON e.id = c.event_id
 		JOIN webhook.subscriptions s ON s.id = c.subscription_id`
@@ -99,6 +99,7 @@ func (s *DeliveryStore) ClaimOneDue(ctx context.Context) (*domain.DeliveryJob, e
 		&job.EventType,
 		&job.Payload,
 		&job.TargetURL,
+		&job.SecretKey,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
