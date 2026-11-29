@@ -75,6 +75,9 @@ func TestDeliveryStoreClaimOneDue(t *testing.T) {
 		if string(job.Payload) != `{"id": 1}` {
 			t.Errorf("job.Payload = %s, want %s", job.Payload, `{"id": 1}`)
 		}
+		if job.SecretKey != deliveryTestSecretKey {
+			t.Errorf("job.SecretKey does not match subscription secret")
+		}
 
 		var (
 			status string
@@ -255,7 +258,7 @@ func TestDeliveryStoreRecordAttempt(t *testing.T) {
 			t.Errorf("locked_until = %v, want nil", locked)
 		}
 		if nextAttemptAt.IsZero() {
-			t.Error("next_attempt_at is zero, want future time")
+			t.Error("next_attempt_at is zero, want non-zero")
 		}
 		if !nextAttemptAt.After(time.Now()) {
 			t.Errorf("next_attempt_at = %v, want after now", nextAttemptAt)
