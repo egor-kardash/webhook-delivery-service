@@ -43,7 +43,8 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 	eventHandler := api.NewEventHandler(eventService)
 
 	webhookClient, err := client.New(client.Options{
-		Timeout: cfg.Delivery.HTTPTimeout,
+		Timeout:             cfg.Delivery.HTTPTimeout,
+		AllowPrivateTargets: cfg.Delivery.AllowPrivateTargets,
 	})
 	if err != nil {
 		pool.Close()

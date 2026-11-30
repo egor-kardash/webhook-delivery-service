@@ -52,29 +52,30 @@
 
 Переменные окружения.
 
-| Переменная                | Обязательна | По умолчанию |
-|---------------------------|-------------|--------------|
-| POSTGRES_DB               | да          | -            |
-| POSTGRES_USER             | да          | -            |
-| POSTGRES_PASSWORD         | да          | -            |
-| POSTGRES_HOST             | нет         | localhost    |
-| POSTGRES_PORT             | нет         | 5433         |
-| POSTGRES_SSLMODE          | нет         | disable      |
-| HTTP_ADDR                 | нет         | :8080        |
-| HTTP_READ_HEADER_TIMEOUT  | нет         | 5s           |
-| HTTP_READ_TIMEOUT         | нет         | 5s           |
-| HTTP_WRITE_TIMEOUT        | нет         | 10s          |
-| HTTP_IDLE_TIMEOUT         | нет         | 60s          |
-| HTTP_SHUTDOWN_TIMEOUT     | нет         | 10s          |
-| DELIVERY_POLL_INTERVAL    | нет         | 1s           |
-| DELIVERY_MAX_PER_TICK     | нет         | 5            |
-| DELIVERY_HTTP_TIMEOUT     | нет         | 5s           |
-| DELIVERY_LEASE            | нет         | 30s          |
-| DELIVERY_MAX_ATTEMPTS     | нет         | 5            |
-| DELIVERY_RETRY_BASE_DELAY | нет         | 1s           |
-| DELIVERY_RETRY_MAX_DELAY  | нет         | 1m           |
-| LOG_LEVEL                 | нет         | info         |
-| LOG_FORMAT                | нет         | text         |
+| Переменная                     | Обязательна | По умолчанию |
+|--------------------------------|-------------|--------------|
+| POSTGRES_DB                    | да          | -            |
+| POSTGRES_USER                  | да          | -            |
+| POSTGRES_PASSWORD              | да          | -            |
+| POSTGRES_HOST                  | нет         | localhost    |
+| POSTGRES_PORT                  | нет         | 5433         |
+| POSTGRES_SSLMODE               | нет         | disable      |
+| HTTP_ADDR                      | нет         | :8080        |
+| HTTP_READ_HEADER_TIMEOUT       | нет         | 5s           |
+| HTTP_READ_TIMEOUT              | нет         | 5s           |
+| HTTP_WRITE_TIMEOUT             | нет         | 10s          |
+| HTTP_IDLE_TIMEOUT              | нет         | 60s          |
+| HTTP_SHUTDOWN_TIMEOUT          | нет         | 10s          |
+| DELIVERY_POLL_INTERVAL         | нет         | 1s           |
+| DELIVERY_MAX_PER_TICK          | нет         | 5            |
+| DELIVERY_HTTP_TIMEOUT          | нет         | 5s           |
+| DELIVERY_LEASE                 | нет         | 30s          |
+| DELIVERY_ALLOW_PRIVATE_TARGETS | нет         | false        |
+| DELIVERY_MAX_ATTEMPTS          | нет         | 5            |
+| DELIVERY_RETRY_BASE_DELAY      | нет         | 1s           |
+| DELIVERY_RETRY_MAX_DELAY       | нет         | 1m           |
+| LOG_LEVEL                      | нет         | info         |
+| LOG_FORMAT                     | нет         | text         |
 
 Пустая необязательная переменная = применяется значение по умолчанию. Пустая обязательная - ошибка при старте.
 
@@ -82,11 +83,14 @@
 
 `DELIVERY_MAX_PER_TICK` - сколько доставок worker обрабатывает за один тик. Обработка последовательная; конкурентности пока нет.
 
+`DELIVERY_ALLOW_PRIVATE_TARGETS=true` снимает блокировку с loopback/private адресов; по умолчанию `false`; нужно для локального receiver.
+
 ## Worker доставки
 
 Раз в `DELIVERY_POLL_INTERVAL` worker берет доставки в статусе `pending` (`FOR UPDATE SKIP LOCKED` + lease `DELIVERY_LEASE`) и обрабатывает до `DELIVERY_MAX_PER_TICK` штук последовательно.
 
 - `2xx` - `delivered`;
+- `3xx` - `failed`: клиент не следует редиректам;
 - `4xx`, кроме `408`/`429` - `failed`;
 - `408`/`429`, `5xx`, сеть/таймаут - `pending` с backoff и jitter; после `DELIVERY_MAX_ATTEMPTS` попыток - `dead`;
 - `POST /deliveries/{id}/retry` сбрасывает `attempts` и возвращает доставку в `pending`.
@@ -114,6 +118,12 @@
 
 Дедупликация - ответственность получателя. `cmd/receiver` ее не делает, он только проверяет подпись и отвечает `200` на каждый валидный запрос, состояния у него нет.
 
+## SSRF-защита
+
+Перед отправкой worker резолвит host и подключается к уже resolved IP, а не к hostname. По умолчанию блокируются loopback, private, link-local, multicast и unspecified адреса: это закрывает `127.0.0.1`, внутренние сети и metadata-сервисы. Клиент не следует редиректам.
+
+`DELIVERY_ALLOW_PRIVATE_TARGETS=true` снимает блокировку только с loopback/private; link-local, multicast и unspecified блокируются всегда. Включать флаг стоит только для доставки на локальный receiver; в остальных окружениях он должен быть `false`.
+
 ## Локальный receiver
 
 `cmd/receiver` - dev-only получатель для проверки подписи.
@@ -123,6 +133,8 @@
     curl -s -X POST localhost:8080/subscriptions \
       -H 'Content-Type: application/json' \
       -d '{"target_url":"http://localhost:9090/hook","event_types":["user.created"]}'
+
+Для доставки на локальный receiver, в `.env` нужно выставить `DELIVERY_ALLOW_PRIVATE_TARGETS=true`, иначе адрес будет заблокирован и доставка станет `failed`.
 
 Сохранить `secret_key` из ответа в `RECEIVER_SECRET` в `.env`, затем запустить receiver в отдельном терминале:
 
