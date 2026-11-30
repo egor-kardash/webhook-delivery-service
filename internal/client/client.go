@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -21,8 +22,9 @@ const (
 )
 
 type Options struct {
-	Timeout   time.Duration
-	UserAgent string
+	Timeout             time.Duration
+	UserAgent           string
+	AllowPrivateTargets bool
 }
 
 type Client struct {
@@ -40,8 +42,19 @@ func New(opts Options) (*Client, error) {
 		userAgent = defaultUserAgent
 	}
 
+	dialer := &net.Dialer{Timeout: opts.Timeout}
+
+	transport := &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return dialContext(ctx, dialer, network, address, opts.AllowPrivateTargets)
+		},
+		TLSHandshakeTimeout: opts.Timeout,
+	}
+
 	httpClient := &http.Client{
-		Timeout: opts.Timeout,
+		Timeout:   opts.Timeout,
+		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

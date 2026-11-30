@@ -110,11 +110,12 @@ func (db Database) DSN() string {
 }
 
 type Delivery struct {
-	PollInterval time.Duration
-	MaxPerTick   int
-	HTTPTimeout  time.Duration
-	Lease        time.Duration
-	Retry        Retry
+	PollInterval        time.Duration
+	MaxPerTick          int
+	HTTPTimeout         time.Duration
+	Lease               time.Duration
+	AllowPrivateTargets bool
+	Retry               Retry
 }
 
 type Retry struct {
@@ -195,10 +196,11 @@ func Load() (*Config, error) {
 			SSLMode:  envString("POSTGRES_SSLMODE", "disable"),
 		},
 		Delivery: Delivery{
-			PollInterval: envDuration("DELIVERY_POLL_INTERVAL", time.Second, &errs),
-			MaxPerTick:   envInt("DELIVERY_MAX_PER_TICK", 5, &errs),
-			HTTPTimeout:  envDuration("DELIVERY_HTTP_TIMEOUT", 5*time.Second, &errs),
-			Lease:        envDuration("DELIVERY_LEASE", 30*time.Second, &errs),
+			PollInterval:        envDuration("DELIVERY_POLL_INTERVAL", time.Second, &errs),
+			MaxPerTick:          envInt("DELIVERY_MAX_PER_TICK", 5, &errs),
+			HTTPTimeout:         envDuration("DELIVERY_HTTP_TIMEOUT", 5*time.Second, &errs),
+			Lease:               envDuration("DELIVERY_LEASE", 30*time.Second, &errs),
+			AllowPrivateTargets: envBool("DELIVERY_ALLOW_PRIVATE_TARGETS", false, &errs),
 			Retry: Retry{
 				MaxAttempts: envInt("DELIVERY_MAX_ATTEMPTS", 5, &errs),
 				BaseDelay:   envDuration("DELIVERY_RETRY_BASE_DELAY", time.Second, &errs),
@@ -254,6 +256,21 @@ func envDuration(key string, fallback time.Duration, errs *[]error) time.Duratio
 	if err != nil {
 		*errs = append(*errs, fmt.Errorf("%s %q: %w", key, val, err))
 		return 0
+	}
+
+	return parsed
+}
+
+func envBool(key string, fallback bool, errs *[]error) bool {
+	val, ok := os.LookupEnv(key)
+	if !ok || val == "" {
+		return fallback
+	}
+
+	parsed, err := strconv.ParseBool(val)
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s %q: %w", key, val, err))
+		return false
 	}
 
 	return parsed
